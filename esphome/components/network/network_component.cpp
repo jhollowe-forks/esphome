@@ -4,8 +4,8 @@
 #if defined(USE_NETWORK) && defined(USE_ESP32)
 #include "esphome/core/log.h"
 #include "esp_err.h"
-#include "esp_netif.h"
 #include "esp_event.h"
+#include "esp_netif.h"
 
 #ifdef USE_NETWORK_DEFAULT_ROUTE
 #include "esphome/core/application.h"
@@ -24,7 +24,12 @@ namespace esphome::network {
 
 static const char *const TAG = "network";
 
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+NetworkComponent *global_network_component = nullptr;
+
 void NetworkComponent::setup() {
+  global_network_component = this;
+
   // Initialize ESP-IDF network interfaces and ensure the default event loop exists
   esp_err_t err;
   err = esp_netif_init();
@@ -61,14 +66,38 @@ static esp_netif_t *connected_ethernet_netif() {
 #endif
   return nullptr;
 }
+#endif
 
+#ifdef USE_NETWORK_DEFAULT_ROUTE_LISTENERS
+const char *NetworkComponent::get_default_interface_name() {
+  this->default_netif_ = esp_netif_get_default_netif();
+  if (this->default_netif_ == nullptr) {
+    this->default_interface_name_ = "";
+    return this->default_interface_name_;
+  }
+
+  const char *name = esp_netif_get_desc(this->default_netif_);
+  this->default_interface_name_ = name != nullptr ? name : "";
+  return this->default_interface_name_;
+}
+
+void NetworkComponent::notify_default_route_listeners_() {
+  for (auto *listener : this->default_route_listeners_) {
+    listener->on_default_interface_changed(this->default_interface_name_);
+  }
+}
+#endif
+
+#if defined(USE_NETWORK_DEFAULT_ROUTE) || defined(USE_NETWORK_DEFAULT_ROUTE_LISTENERS)
 void NetworkComponent::loop() {
+  esp_netif_t *best;
+
+#ifdef USE_NETWORK_DEFAULT_ROUTE
   // Pin the default route to the first connected interface in the user's priority
   // order; ESP-IDF's own route_prio selection would always favor WiFi.
   // USE_NETWORK_PRIMARY_INTERFACE_WIFI is emitted for a wifi-first priority list;
   // it selects the reported address in util.cpp and doubles as the route-order
-  // pivot here — the two uses must stay in sync.
-  esp_netif_t *best;
+  // pivot here - the two uses must stay in sync.
 #ifdef USE_NETWORK_PRIMARY_INTERFACE_WIFI
   best = connected_wifi_netif();
   if (best == nullptr)
@@ -81,9 +110,16 @@ void NetworkComponent::loop() {
   if (best == nullptr) {
     // Forget the last winner: stopping its netif cleared lwIP's default route and
     // IDF's manual override suppresses re-election, so reconnect must re-assert it.
-    this->default_netif_ = nullptr;
+    if (this->default_netif_ != nullptr) {
+      this->default_netif_ = nullptr;
+#ifdef USE_NETWORK_DEFAULT_ROUTE_LISTENERS
+      this->default_interface_name_ = "";
+      this->notify_default_route_listeners_();
+#endif
+    }
     return;
   }
+
   if (best == this->default_netif_) {
     // Same winner as the last assert. Still re-assert if lwIP's default route is
     // not the winner's netif: a winner whose netif bounced down and up between two
@@ -104,6 +140,7 @@ void NetworkComponent::loop() {
     if (route_is_ours)
       return;
   }
+
   esp_err_t err = esp_netif_set_default_netif(best);
   if (err != ESP_OK) {
     ESP_LOGW(TAG, "Failed to set default interface: (%d) %s", err, esp_err_to_name(err));
@@ -114,10 +151,38 @@ void NetworkComponent::loop() {
     this->last_route_check_ = App.get_loop_component_start_time();
     return;
   }
+
+  const bool changed = best != this->default_netif_;
   this->default_netif_ = best;
+#ifdef USE_NETWORK_DEFAULT_ROUTE_LISTENERS
+  if (changed) {
+    const char *name = esp_netif_get_desc(best);
+    this->default_interface_name_ = name != nullptr ? name : "";
+    this->notify_default_route_listeners_();
+  }
+#endif
   ESP_LOGI(TAG, "Default interface: %s", esp_netif_get_desc(best));
+#else
+  best = esp_netif_get_default_netif();
+  if (best == this->default_netif_)
+    return;
+
+  this->default_netif_ = best;
+#ifdef USE_NETWORK_DEFAULT_ROUTE_LISTENERS
+  if (best == nullptr) {
+    this->default_interface_name_ = "";
+    this->notify_default_route_listeners_();
+    return;
+  }
+
+  const char *name = esp_netif_get_desc(best);
+  this->default_interface_name_ = name != nullptr ? name : "";
+  this->notify_default_route_listeners_();
+  ESP_LOGI(TAG, "Default interface: %s", this->default_interface_name_);
+#endif
+#endif
 }
-#endif  // USE_NETWORK_DEFAULT_ROUTE
+#endif  // defined(USE_NETWORK_DEFAULT_ROUTE) || defined(USE_NETWORK_DEFAULT_ROUTE_LISTENERS)
 
 }  // namespace esphome::network
 #endif
