@@ -33,6 +33,9 @@ CONF_ENABLE_HIGH_PERFORMANCE = "enable_high_performance"
 # {"interface": "ethernet"}, in user-declared order.
 KEY_NETWORK_PRIORITY = "network_priority"
 
+# Key for tracking listeners interested in default-route changes.
+NETWORK_DEFAULT_ROUTE_LISTENERS_KEY = "network_default_route_listeners"
+
 # Only interfaces whose component already calls get_network_priority() are
 # accepted in the priority list. openthread and modem will be added here when
 # they wire up their setup-priority consumer in their own to_code — see
@@ -172,6 +175,13 @@ def require_high_performance_networking() -> None:
     # Only set up once (idempotent - multiple components can call this)
     if not CORE.data.get(KEY_HIGH_PERFORMANCE_NETWORKING, False):
         CORE.data[KEY_HIGH_PERFORMANCE_NETWORKING] = True
+
+
+def request_network_default_route_listener() -> None:
+    """Request a listener slot for default-route change notifications."""
+    CORE.data[NETWORK_DEFAULT_ROUTE_LISTENERS_KEY] = (
+        CORE.data.get(NETWORK_DEFAULT_ROUTE_LISTENERS_KEY, 0) + 1
+    )
 
 
 def has_high_performance_networking() -> bool:
@@ -501,9 +511,17 @@ async def to_code(config):
     # pointers via get_variable().
     if CORE.is_esp32:
         CORE.add_job(network_component_to_code, config)
+        CORE.add_job(final_step)
 
 
 @coroutine_with_priority(CoroPriority.NETWORK_SERVICES)
 async def network_component_to_code(config: ConfigType) -> None:
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
+
+
+@coroutine_with_priority(CoroPriority.FINAL)
+async def final_step():
+    if listener_count := CORE.data.get(NETWORK_DEFAULT_ROUTE_LISTENERS_KEY, 0):
+        cg.add_define("USE_NETWORK_DEFAULT_ROUTE_LISTENERS")
+        cg.add_define("ESPHOME_NETWORK_DEFAULT_ROUTE_LISTENERS", listener_count)
