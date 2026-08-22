@@ -69,17 +69,7 @@ static esp_netif_t *connected_ethernet_netif() {
 #endif
 
 #ifdef USE_NETWORK_DEFAULT_ROUTE_LISTENERS
-const char *NetworkComponent::get_default_interface_name() {
-  this->default_netif_ = esp_netif_get_default_netif();
-  if (this->default_netif_ == nullptr) {
-    this->default_interface_name_ = "";
-    return this->default_interface_name_;
-  }
-
-  const char *name = esp_netif_get_desc(this->default_netif_);
-  this->default_interface_name_ = name != nullptr ? name : "";
-  return this->default_interface_name_;
-}
+const char *NetworkComponent::get_default_interface_name() { return this->default_interface_name_; }
 
 void NetworkComponent::notify_default_route_listeners_() {
   for (auto *listener : this->default_route_listeners_) {

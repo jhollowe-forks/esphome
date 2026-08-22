@@ -14,6 +14,7 @@ class DefaultInterfaceNetworkInfo final : public Component,
                                           public text_sensor::TextSensor,
                                           public network::NetworkDefaultRouteListener {
  public:
+  float get_setup_priority() const override { return setup_priority::AFTER_WIFI; }
   void setup() override;
   void dump_config() override;
 

@@ -10,15 +10,9 @@ namespace esphome::network_info {
 static const char *const TAG = "network_info";
 
 #ifdef USE_NETWORK_DEFAULT_ROUTE_LISTENERS
-void DefaultInterfaceNetworkInfo::setup() {
-  auto *network = network::global_network_component;
-  if (network == nullptr)
-    return;
-  network->add_default_route_listener(this);
-  this->publish_state(network->get_default_interface_name());
-}
+void DefaultInterfaceNetworkInfo::setup() { network::global_network_component->add_default_route_listener(this); }
 
-void DefaultInterfaceNetworkInfo::dump_config() { LOG_TEXT_SENSOR("", "NetworkInfo Default Interface", this); }
+void DefaultInterfaceNetworkInfo::dump_config() { LOG_TEXT_SENSOR(TAG, "NetworkInfo Default Interface", this); }
 
 void DefaultInterfaceNetworkInfo::on_default_interface_changed(const char *name) { this->publish_state(name); }
 #endif  // USE_NETWORK_DEFAULT_ROUTE_LISTENERS
