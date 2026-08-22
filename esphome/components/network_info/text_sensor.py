@@ -1,5 +1,6 @@
 import esphome.codegen as cg
 from esphome.components import text_sensor
+from esphome.components.network import request_network_default_route_listener
 import esphome.config_validation as cv
 from esphome.const import ENTITY_CATEGORY_DIAGNOSTIC
 from esphome.types import ConfigType
@@ -30,3 +31,4 @@ async def to_code(config: ConfigType) -> None:
     if conf := config.get(CONF_DEFAULT_INTERFACE):
         var = await text_sensor.new_text_sensor(conf)
         await cg.register_component(var, conf)
+        request_network_default_route_listener()

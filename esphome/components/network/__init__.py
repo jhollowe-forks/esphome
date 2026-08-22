@@ -511,6 +511,7 @@ async def to_code(config):
     # pointers via get_variable().
     if CORE.is_esp32:
         CORE.add_job(network_component_to_code, config)
+        CORE.add_job(final_step)
 
 
 @coroutine_with_priority(CoroPriority.NETWORK_SERVICES)
@@ -520,7 +521,7 @@ async def network_component_to_code(config: ConfigType) -> None:
 
 
 @coroutine_with_priority(CoroPriority.FINAL)
-async def final_step() -> None:
+async def final_step():
     if listener_count := CORE.data.get(NETWORK_DEFAULT_ROUTE_LISTENERS_KEY, 0):
         cg.add_define("USE_NETWORK_DEFAULT_ROUTE_LISTENERS")
         cg.add_define("ESPHOME_NETWORK_DEFAULT_ROUTE_LISTENERS", listener_count)
